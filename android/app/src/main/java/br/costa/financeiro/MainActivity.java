@@ -29,6 +29,9 @@ public class MainActivity extends Activity {
     private TextView aviso;
     private ValueCallback<Uri[]> arquivoCallback;
     private String chaveCarregada = "";
+    /** Depois deste tempo em segundo plano, o app recarrega para pegar a versão publicada mais nova. */
+    private static final long RECARREGAR_APOS_MS = 30L * 60 * 1000;
+    private long pausadoEm = 0;
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -90,9 +93,11 @@ public class MainActivity extends Activity {
         carregar();
     }
 
-    private void carregar() {
+    private void carregar() { carregar(false); }
+
+    private void carregar(boolean forcar) {
         String chave = Config.chave(this);
-        if (chave.isEmpty() || chave.equals(chaveCarregada)) return;
+        if (chave.isEmpty() || (!forcar && chave.equals(chaveCarregada))) return;
         chaveCarregada = chave;
         // Dentro de um iframe o Google não mostra a faixa "Este aplicativo foi criado por um usuário do Google Apps Script".
         String src = Config.BACKEND + "?k=" + Uri.encode(chave);
@@ -107,9 +112,18 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        carregar();
+        // O leitor de notificações mantém o app vivo, então sem isto a página aberta nunca era trocada pela versão nova.
+        boolean velho = pausadoEm > 0 && System.currentTimeMillis() - pausadoEm > RECARREGAR_APOS_MS;
+        pausadoEm = 0;
+        carregar(velho);
         aviso.setVisibility(leituraLigada() ? View.GONE : View.VISIBLE);
         Sender.tentarDeNovo(this);
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        pausadoEm = System.currentTimeMillis();
     }
 
     boolean leituraLigada() {
